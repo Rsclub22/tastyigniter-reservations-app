@@ -133,7 +133,7 @@ compose.desktop {
             // jpackage baut nur fuer das System, auf dem es laeuft - deshalb die
             // Matrix in der CI. Compose Multiplatform kennt Deb/Rpm/Msi/Exe/Dmg/Pkg,
             // kein AppImage.
-            targetFormats(TargetFormat.Deb, TargetFormat.Rpm)
+            targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi)
             packageName = "tastyigniter-reservierungen"
             packageVersion = appVersion
             description = "Tischreservierungen fuer TastyIgniter"
@@ -162,6 +162,25 @@ compose.desktop {
             linux {
                 // jpackage leitet den Menueeintrag sonst aus packageName ab.
                 menuGroup = "Office"
+            }
+
+            windows {
+                iconFile.set(rootProject.file("packaging/symbol.ico"))
+
+                // Daran erkennt Windows Installer die vorhandene Fassung und ersetzt
+                // sie. NIE aendern: sonst steht die neue neben der alten.
+                upgradeUuid = "d90bdf66-80f0-4556-961d-788f4e33b9af"
+
+                // Windows Installer kennt nur drei Zahlen; ein Tag wie v1.0.0-rc1
+                // liesse den Bau sonst scheitern.
+                msiPackageVersion = appVersion.substringBefore('-')
+
+                // Je Benutzer nach AppData/Local: ohne Administrator und ohne
+                // Rueckfrage der Benutzerkontensteuerung, auch bei jedem Update.
+                perUserInstall = true
+                menu = true
+                menuGroup = "Reservierungen"
+                shortcut = true
             }
         }
     }

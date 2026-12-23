@@ -64,13 +64,13 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # jpackage baut ausschliesslich für das System, auf dem es läuft. Windows
-      # und macOS brauchen daher eigene Runner - hier vorgemerkt, noch nicht aktiv:
-      #   - { os: windows-latest, task: packageMsi, artefakt: msi }
+      # jpackage baut ausschliesslich für das System, auf dem es läuft, deshalb
+      # je System ein Runner. macOS ist vorgemerkt, noch nicht aktiv:
       #   - { os: macos-latest,   task: packageDmg, artefakt: dmg }
       matrix:
         include:
           - { os: ubuntu-latest, task: packageDeb, artefakt: deb }
+          - { os: windows-latest, task: packageMsi, artefakt: msi }
     steps:
       - uses: actions/checkout@v7
 
@@ -81,8 +81,52 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # Das .msi dieses Jobs ist beim Tag schon das fertige Release-Paket. Ohne Tag
+      # bekommt es 0.0.<Laufnummer> statt der Vorgabe 1.0.0: Windows Installer
+      # ersetzt nur Älteres, und wer einmal eine 1.0.0 von hier ausprobiert hätte,
+      # bekäme keine 0.x mehr darüber.
+      - name: Fassung für Windows festlegen
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION_NAME=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          fi
+
+      # WiX, das jpackage für das .msi braucht, holt das Compose-Plugin selbst.
+      # bash auch unter Windows: PowerShell startet ./gradlew nicht.
       - name: Paket bauen
+        shell: bash
         run: ./gradlew :shared:${{ matrix.task }}
+
+      # Ein fehlendes jlink-Modul fällt erst im gepackten Programm auf. Deshalb das
+      # .msi auspacken (/a installiert nichts) und warten, bis das Fenster steht. Auf
+      # den Titel kommt es an: scheitert der Start, hält der jpackage-Starter mit
+      # seiner Fehlermeldung den Prozess trotzdem am Leben.
+      - name: Windows-Paket starten
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = @(Get-ChildItem shared/build/compose/binaries/main/msi -Filter *.msi)
+          if ($msi.Count -ne 1) { throw "Genau ein .msi erwartet, gefunden: $($msi.Count)" }
+          $ziel = Join-Path $env:RUNNER_TEMP 'msi-inhalt'
+          $p = Start-Process msiexec.exe -ArgumentList "/a `"$($msi[0].FullName)`" /qn TARGETDIR=`"$ziel`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Auspacken fehlgeschlagen ($($p.ExitCode))" }
+          $exe = @(Get-ChildItem $ziel -Recurse -Filter tastyigniter-reservierungen.exe)
+          if ($exe.Count -ne 1) { throw "Genau ein Starter erwartet, gefunden: $($exe.Count)" }
+
+          Start-Process $exe[0].FullName
+          $titel = @()
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 1
+            $titel = @(Get-Process tastyigniter-reservierungen -ErrorAction SilentlyContinue |
+              ForEach-Object MainWindowTitle | Where-Object { $_ })
+            if ($titel -contains 'Reservierungen') { break }
+          }
+          Stop-Process -Name tastyigniter-reservierungen -Force -ErrorAction SilentlyContinue
+          if ($titel -notcontains 'Reservierungen') { throw "Kein Programmfenster nach 60 s. Gefunden: '$titel'" }
 
       - name: Paket hochladen
         uses: actions/upload-artifact@v7
@@ -158,6 +202,18 @@ jobs:
           # abgebrochener Download sonst aussähe wie eine neue Fassung.
           ( cd dist && sha256sum "ti-reservierungen-${VERSION_NAME}-linux-x64.tar.gz" \
               > "ti-reservierungen-${VERSION_NAME}-linux-x64.tar.gz.sha256" )
+
+      # Das .msi kann nur der Windows-Runner bauen; hier kommt es fertig an.
+      - name: Windows-Paket holen
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-msi
+          path: ${{ runner.temp }}/msi
+
+      # Die Update-Prüfung unter Windows sucht nach der Endung .msi
+      # (s. Selbsterneuerung.paketEndung).
+      - name: Windows-Paket beilegen
+        run: cp "$RUNNER_TEMP"/msi/*.msi "dist/ti-reservierungen-${GITHUB_REF_NAME#v}-windows-x64.msi"
 
       # Die Änderungsliste für Play ("Neuerungen") und das GitHub-Release.
       # Vorrang hat die Nachricht eines annotierten Tags (git tag -a), weil die

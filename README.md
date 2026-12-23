@@ -77,7 +77,12 @@ Artefakt `app-debug-apk` (Debug-Build, lässt sich parallel zur Release-Version
 installieren). Die Release-App meldet neue Versionen selbst
 (*Einstellungen → Nach Updates suchen*).
 
-**Desktop:** Unter **Releases** liegt ein `.deb` für Debian/Ubuntu, bei jedem CI-Lauf
+**Windows:** Unter **Releases** liegt ein `.msi`. Es installiert für den angemeldeten Benutzer,
+ohne Administratorrechte, und legt Startmenü-Eintrag und Verknüpfung an. Das Paket ist nicht
+signiert; SmartScreen warnt deshalb beim ersten Öffnen (*Weitere Informationen → Trotzdem
+ausführen*). Neue Versionen meldet die App, das neue `.msi` ersetzt die vorhandene Fassung.
+
+**Linux:** Unter **Releases** liegt ein `.deb` für Debian/Ubuntu, bei jedem CI-Lauf
 auch als Artefakt `desktop-deb`. Auf Arch-Systemen (kein `dpkg`) stattdessen selbst
 bauen – `./gradlew :shared:createDistributable` legt unter
 `shared/build/compose/binaries/main/app/` ein eigenständiges Verzeichnis mit Starter und
@@ -100,6 +105,7 @@ Beide Vertriebswege (GitHub-Releases und Google Play Store) sind in
 ./gradlew :shared:run                  # Desktop-Fassung starten
 ./gradlew :shared:createDistributable  # eigenständiges Desktop-Programm bauen
 ./gradlew :shared:packageDeb           # .deb (braucht dpkg-deb, also Debian/Ubuntu)
+./gradlew :shared:packageMsi           # .msi (nur unter Windows)
 ```
 
 Projektstruktur:
@@ -134,8 +140,8 @@ noch die Android-Anwendungshülle darum.
 `.github/workflows/ci.yml`:
 
 - **Jeder Push / Pull Request**: Lint, Unit-Tests, Debug-APK bauen; zusätzlich das
-  Desktop-Paket. APK, `.deb` und Berichte werden als Artefakte hochgeladen.
-- **Tag `v*`** (z. B. `v1.0.0`): signiertes Release-APK, -AAB und das `.deb` bauen und als
+  Desktop-Paket für Linux und Windows. APK, `.deb`, `.msi` und Berichte werden als Artefakte hochgeladen.
+- **Tag `v*`** (z. B. `v1.0.0`): signiertes Release-APK, -AAB, `.deb` und `.msi` bauen und als
   GitHub-Release veröffentlichen. `versionName` kommt aus dem Tag, `versionCode` aus der
   Laufnummer. Anschließend geht das AAB in den **internen und den geschlossenen Test bei
   Google Play** – nur dorthin, der Schritt in die Produktion bleibt ein Klick in der Play
@@ -143,9 +149,10 @@ noch die Android-Anwendungshülle darum.
   Secret `PLAY_SERVICE_ACCOUNT_JSON` entfällt der Upload, siehe
   [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
-Der Desktop-Job läuft als Matrix mit bisher einem Eintrag (`ubuntu-latest` → `.deb`).
-`jpackage` baut ausschließlich für das System, auf dem es läuft; Windows und macOS
-brauchen daher eigene Runner und sind in der Matrix auskommentiert vorgemerkt.
+Der Desktop-Job läuft als Matrix (`ubuntu-latest` → `.deb`, `windows-latest` → `.msi`), weil
+`jpackage` ausschließlich für das System baut, auf dem es läuft; macOS ist auskommentiert
+vorgemerkt. Das `.msi` wird im selben Job ausgepackt und einmal gestartet. Ohne Tag trägt es
+die Version `0.0.<Laufnummer>`, damit jedes Release eine ausprobierte CI-Fassung ersetzen kann.
 
 Dependabot hält Gradle-Abhängigkeiten und Actions aktuell.
 

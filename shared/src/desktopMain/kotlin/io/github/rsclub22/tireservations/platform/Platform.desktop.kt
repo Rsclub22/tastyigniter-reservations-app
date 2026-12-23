@@ -14,9 +14,12 @@ actual val deviceName: String
     get() = "Desktop ${System.getProperty("os.name")} (${System.getProperty("user.name")})"
 
 /**
- * Ablage nach der Konvention des jeweiligen Systems. Windows und macOS sind noch
- * nicht als Ziel gebaut (s. CI-Matrix), stehen hier aber schon richtig - sonst
- * landet die Datei beim ersten Windows-Build im Benutzerordner.
+ * Ablage nach der Konvention des jeweiligen Systems. macOS ist noch nicht als Ziel
+ * gebaut (s. CI-Matrix), steht hier aber schon richtig - sonst landet die Datei beim
+ * ersten macOS-Build im Benutzerordner.
+ *
+ * Unter Windows bewusst Roaming: das .msi installiert nach AppData/Local, und dort
+ * raeumt eine Deinstallation auf. Hier liegen auch die lokalen Reservierungen.
  */
 actual fun settingsFilePath(): String {
     val os = System.getProperty("os.name").orEmpty().lowercase()
@@ -124,9 +127,8 @@ actual fun melde(titel: String, text: String, kennung: Int): Boolean = runCatchi
 }.getOrDefault(false)
 
 /**
- * Ein kleines Symbol, gezeichnet statt mitgeliefert: eine Bilddatei waere die
- * einzige Ressource des Desktop-Ziels und muesste durch die Paketierung getragen
- * werden, nur fuer sechzehn Pixel.
+ * Ein kleines Symbol, gezeichnet statt aus symbol.png verkleinert: das Kalenderblatt
+ * mit dem Haken ist auf sechzehn Pixeln nur noch ein Fleck.
  */
 private fun symbolbild(): java.awt.Image {
     val groesse = 16
