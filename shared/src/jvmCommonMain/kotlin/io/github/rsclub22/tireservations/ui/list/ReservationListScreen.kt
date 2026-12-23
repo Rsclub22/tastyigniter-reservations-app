@@ -494,7 +494,8 @@ private fun VermerkBand(r: Reservation, onClick: () -> Unit) {
 }
 
 private fun summary(state: ListState): String {
-    val n = state.reservations.size
+    // Die Suche nennt Treffer, und ein Vermerk ist auch einer; der Tag nennt Gesellschaften.
+    val n = if (state.isSearching) state.reservations.size else state.anzahl
     val count = if (n == 1) "1 Reservierung" else "$n Reservierungen"
     val guests = if (state.guestTotal == 1) "1 Gast" else "${state.guestTotal} Gäste"
     return if (state.isSearching) "$count gefunden" else "$count · $guests"

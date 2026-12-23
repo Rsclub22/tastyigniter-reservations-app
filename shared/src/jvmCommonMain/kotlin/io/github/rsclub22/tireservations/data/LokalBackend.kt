@@ -174,6 +174,9 @@ class LokalBackend(
      * Ohne Webformular kommt nichts von aussen herein; was das Haus selbst
      * eintraegt, muss es sich nicht melden. Deshalb eine leere Antwort und kein
      * Fehler - der Wachdienst soll schweigen, nicht scheitern.
+     *
+     * Die Hausgroesse muss trotzdem stimmen: nur an ihr erkennt die Tagesliste
+     * einen Sperrvermerk, mit 0 stuende er dort als Buchung ueber 999 Gaeste.
      */
     override suspend fun internOffen(seit: Long): OffeneReservierungen = lesen { s ->
         OffeneReservierungen(
@@ -181,7 +184,7 @@ class LokalBackend(
             hoechsteId = s.naechsteId - 1,
             anzahl = 0,
             offenGesamt = 0,
-            hausgroesse = 0,
+            hausgroesse = s.stamm.hausgroesse,
             reservierungen = emptyList(),
         )
     }

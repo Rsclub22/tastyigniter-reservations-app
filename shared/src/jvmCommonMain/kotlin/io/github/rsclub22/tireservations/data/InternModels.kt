@@ -272,14 +272,24 @@ internal object InternMappers {
         reservierungen = objekte(o["reservierungen"]).map(::reservierung),
     )
 
-    fun offen(o: JsonObject): OffeneReservierungen = OffeneReservierungen(
-        seit = o.long("seit") ?: 0,
-        hoechsteId = o.long("hoechste_id") ?: 0,
-        anzahl = o.int("anzahl") ?: 0,
-        offenGesamt = o.int("offen_gesamt") ?: 0,
-        hausgroesse = o.int("hausgroesse") ?: 0,
-        reservierungen = objekte(o["reservierungen"]).map(::reservierung),
-    )
+    /**
+     * Ohne die Sperrvermerke: der Server zaehlt auch unbestaetigte mit, aber es gibt
+     * an ihnen nichts zu bestaetigen, und gemeldet hiessen sie "Neue Reservierung".
+     * Abziehen laesst sich nur, was in der Liste steht - die nennt allein die
+     * Eintraege nach `seit`. [OffeneReservierungen.offenGesamt] stimmt also genau
+     * bei `seit = 0`, sonst sind aeltere Vermerke noch mitgezaehlt.
+     */
+    fun offen(o: JsonObject): OffeneReservierungen {
+        val (vermerke, gaeste) = objekte(o["reservierungen"]).map(::reservierung).partition { it.istVermerk }
+        return OffeneReservierungen(
+            seit = o.long("seit") ?: 0,
+            hoechsteId = o.long("hoechste_id") ?: 0,
+            anzahl = ((o.int("anzahl") ?: 0) - vermerke.size).coerceAtLeast(0),
+            offenGesamt = ((o.int("offen_gesamt") ?: 0) - vermerke.size).coerceAtLeast(0),
+            hausgroesse = o.int("hausgroesse") ?: 0,
+            reservierungen = gaeste,
+        )
+    }
 
     fun monat(o: JsonObject): Monatsuebersicht = Monatsuebersicht(
         jahr = o.int("jahr") ?: LocalDate.now().year,

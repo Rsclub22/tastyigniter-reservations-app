@@ -38,6 +38,29 @@ class InternApiTest {
 
     private fun api() = TastyIgniterApi(client, server.url("/api").toString().trimEnd('/'), "1|token")
 
+    /**
+     * Der Server zaehlt einen unbestaetigten Vermerk mit. Unbereinigt meldete der
+     * Tresenrechner "Neue Reservierung: 999 Pers.", und die Liste bat um Bestaetigung.
+     */
+    @Test
+    fun `ein Sperrvermerk ist keine offene Reservierung`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"seit":170,"hoechste_id":172,"anzahl":2,"offen_gesamt":3,"hausgroesse":578,"reservierungen":[
+                  {"id":171,"datum":"2026-12-25","zeit":"10:00","gaeste":999,"name":"Sperrvermerk","status_id":8,"ist_vermerk":true},
+                  {"id":172,"datum":"2026-12-27","zeit":"12:00","gaeste":4,"name":"Gast","status_id":8,"ist_vermerk":false}]}""",
+            ),
+        )
+
+        val offen = api().internOffen(170)
+
+        assertEquals(listOf(172L), offen.reservierungen.map { it.id })
+        assertEquals(1, offen.anzahl)
+        assertEquals(2, offen.offenGesamt)
+        // Der Merker muss trotzdem ueber den Vermerk hinweg.
+        assertEquals(172L, offen.hoechsteId)
+    }
+
     @Test
     fun `liest den Tag mit Sperrvermerk`() = runTest {
         server.enqueue(MockResponse().setBody(WEIHNACHTEN))

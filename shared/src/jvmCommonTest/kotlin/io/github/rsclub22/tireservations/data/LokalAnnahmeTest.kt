@@ -1,5 +1,6 @@
 package io.github.rsclub22.tireservations.data
 
+import io.github.rsclub22.tireservations.ui.list.ListState
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -194,6 +195,26 @@ class LokalAnnahmeTest {
         assertTrue(t.reservierungen.first().istVermerk)
         // Tische und Saal: 4 + 4 + 2 + 200.
         assertEquals(210, t.hausgroesse)
+    }
+
+    /**
+     * Die Tagesliste bekommt gewoehnliche Reservierungen ohne Kennzeichen und
+     * erkennt den Vermerk nur an der Hausgroesse aus [LokalBackend.internOffen].
+     */
+    @Test
+    fun `Tagesliste erkennt den Vermerk und zaehlt ihn nicht als Reservierung`() = runTest {
+        val b = backend()
+        val id = b.createReservation(vermerk("WEIHNACHTEN: MAX 120 PAX."))
+        b.internAnnehmen(anruf(4, zeit = "12:00"))
+
+        val liste = ListState(
+            reservations = b.reservations(ReservationQuery(date = tag)).items,
+            hausgroesse = b.internOffen(0).hausgroesse,
+        )
+
+        assertEquals(listOf(id), liste.reservations.filter(liste::istVermerk).map { it.id })
+        assertEquals(1, liste.anzahl)
+        assertEquals(4, liste.guestTotal)
     }
 
     @Test
