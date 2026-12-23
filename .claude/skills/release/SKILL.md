@@ -4,7 +4,7 @@ description: Neue Version vorbereiten und veröffentlichen - Prüfungen, Version
 disable-model-invocation: true
 ---
 
-Ein `v*`-Tag auf GitHub löst aus: signiertes APK und AAB, `.deb`, GitHub-Release und den Upload in den
+Ein `v*`-Tag auf GitHub löst aus: signiertes APK und AAB, `.deb`, `.msi`, GitHub-Release und den Upload in den
 internen und den geschlossenen Test (alpha) bei Google Play, samt Neuerungen aus der Tag-Nachricht. Das lässt sich nicht sauber zurücknehmen. Deshalb gilt:
 **Tag setzen und pushen nur nach ausdrücklichem Ja des Nutzers**, auch wenn der Skill aufgerufen wurde.
 

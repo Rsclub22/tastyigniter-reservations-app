@@ -64,9 +64,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # jpackage baut ausschliesslich für das System, auf dem es läuft. Windows
-      # und macOS brauchen daher eigene Runner - hier vorgemerkt, noch nicht aktiv:
-      #   - { os: windows-latest, task: packageMsi, artefakt: msi }
+      # jpackage baut ausschliesslich für das System, auf dem es läuft, deshalb
+      # je System ein Runner. Windows hat wegen der Signierung einen eigenen
+      # Workflow (Job windows); macOS ist vorgemerkt, noch nicht aktiv:
       #   - { os: macos-latest,   task: packageDmg, artefakt: dmg }
       matrix:
         include:
@@ -99,10 +99,20 @@ jobs:
           path: shared/build/compose/logs/
           retention-days: 7
 
+  # Signiert wird nur beim Tag und bei einem von Hand gestarteten Lauf (Probe):
+  # jeder Push braucht keine Unterschrift. Ohne Secrets bleibt das Paket unsigniert.
+  windows:
+    name: Windows-Paket
+    uses: ./.github/workflows/windows-package.yml
+    secrets:
+      CERTUM_ACCOUNT_EMAIL: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && secrets.CERTUM_ACCOUNT_EMAIL || '' }}
+      CERTUM_TOTP_SEED: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && secrets.CERTUM_TOTP_SEED || '' }}
+      CERTUM_CERT_FINGERPRINT: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && secrets.CERTUM_CERT_FINGERPRINT || '' }}
+
   release:
     name: Signiertes Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, desktop]
+    needs: [build, desktop, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -158,6 +168,18 @@ jobs:
           # abgebrochener Download sonst aussähe wie eine neue Fassung.
           ( cd dist && sha256sum "ti-reservierungen-${VERSION_NAME}-linux-x64.tar.gz" \
               > "ti-reservierungen-${VERSION_NAME}-linux-x64.tar.gz.sha256" )
+
+      # Das .msi kann nur der Windows-Runner bauen; hier kommt es fertig an.
+      - name: Windows-Paket holen
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-msi
+          path: ${{ runner.temp }}/msi
+
+      # Die Update-Prüfung unter Windows sucht nach der Endung .msi
+      # (s. Selbsterneuerung.paketEndung).
+      - name: Windows-Paket beilegen
+        run: cp "$RUNNER_TEMP"/msi/*.msi "dist/ti-reservierungen-${GITHUB_REF_NAME#v}-windows-x64.msi"
 
       # Die Änderungsliste für Play ("Neuerungen") und das GitHub-Release.
       # Vorrang hat die Nachricht eines annotierten Tags (git tag -a), weil die

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dasselbe Zeichen wie app/src/main/res/drawable/ic_launcher_foreground.xml, nur ohne
+     den Rand, den Android fuer seine Masken braucht. Daraus entstehen von Hand:
+       rsvg-convert -w 256 packaging/symbol.svg -o shared/src/desktopMain/resources/symbol.png
+       magick -background none packaging/symbol.svg -define icon:auto-resize=256,64,48,32,24,16 packaging/symbol.ico -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="24 24 60 60">
+  <rect x="24" y="24" width="60" height="60" rx="13" fill="#C8472B"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M38,34h4v-4h4v4h16v-4h4v4h4c2.2,0 4,1.8 4,4v32c0,2.2 -1.8,4 -4,4H38c-2.2,0 -4,-1.8 -4,-4V38c0,-2.2 1.8,-4 4,-4zM38,46v24h32V46H38z"/>
+  <path fill="#FFFFFF" d="M49.5,66.5l-7,-7 2.8,-2.8 4.2,4.2 11.2,-11.2 2.8,2.8z"/>
+</svg>

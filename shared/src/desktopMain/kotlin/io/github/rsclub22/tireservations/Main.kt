@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.decodeToImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -35,10 +37,7 @@ fun main() {
         updateRepo = if (appVersion == "dev") "" else "Rsclub22/tastyigniter-reservations-app",
         versionName = appVersion,
         userAgent = "TIReservations-Desktop",
-        // Die Release-Strecke haengt neben dem .deb ein .tar.gz mit dem
-        // ausgepackten Programm an. Nur das laesst sich ohne Paketverwaltung und
-        // ohne Root einspielen - siehe Selbsterneuerung.
-        assetSuffix = ".tar.gz",
+        assetSuffix = Selbsterneuerung.paketEndung(),
     )
 
     // Was ein frueherer Tausch stehen liess: die alte Fassung lief damals noch
@@ -46,6 +45,10 @@ fun main() {
     Selbsterneuerung.raeumeAuf()
 
     starteWache()
+
+    // Ohne eigenes Symbol zeigt die Taskleiste die Kaffeetasse von Java.
+    val symbol = object {}.javaClass.getResourceAsStream("/symbol.png")!!
+        .use { BitmapPainter(it.readAllBytes().decodeToImageBitmap()) }
 
     application {
         val state = rememberWindowState(
@@ -59,6 +62,7 @@ fun main() {
             onCloseRequest = ::exitApplication,
             state = state,
             title = "Reservierungen",
+            icon = symbol,
         ) {
             ReservationsTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

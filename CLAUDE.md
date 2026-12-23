@@ -1,6 +1,6 @@
 # TastyIgniter Reservierungen
 
-Kotlin-Multiplatform-App (Android und Linux-Desktop) für das Restaurant-Team. Sie spricht direkt mit der
+Kotlin-Multiplatform-App (Android, Linux- und Windows-Desktop) für das Restaurant-Team. Sie spricht direkt mit der
 REST-API von TastyIgniter (Erweiterung `igniter.api`) und mit der Intern-API des Pakets `reservationcontrol`.
 Funktionsumfang, Endpunkte und CI/CD stehen in `README.md`, die Verteilung in `docs/DISTRIBUTION.md`.
 
@@ -44,6 +44,7 @@ CI führt `:app:lintDebug :shared:desktopTest` aus; beides muss vor dem Push gr�
   sollen, `JPACKAGE_JAVA_HOME` auf ein generisch gebautes JDK setzen.
 - **jlink-Module:** Fehlt in `nativeDistributions.modules(...)` ein Modul, fällt das erst im gepackten
   Programm auf. `:shared:run` benutzt das volle JDK und verrät es nicht.
+- **`upgradeUuid`** des Windows-Pakets nie ändern, sonst installiert sich die neue Fassung neben die alte.
 - **`versionCode`** kommt aus `github.run_number` und muss für Play streng steigen. Workflow `ci.yml` nicht
   umbenennen.
 - **Grüne Tests beweisen nicht, dass es beim Gast ankommt.** Änderungen, die Server, Mails oder den

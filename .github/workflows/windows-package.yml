@@ -1,0 +1,281 @@
+name: Windows-Paket
+
+# Baut das .msi und signiert es mit dem Certum-SimplySign-Zertifikat. Vorlage ist
+# windows-package.yml aus KST4Contest. Aufgerufen von ci.yml.
+#
+# Signiert wird unter Linux (packaging/windows/sign.sh), gebaut unter Windows, daher
+# das Hin und Her:
+#   1. Windows: createDistributable baut das unsignierte Programmverzeichnis.
+#   2. Linux:   der Starter (.exe) wird signiert.
+#   3. Windows: packageMsi packt genau dieses Verzeichnis (-PwindowsAppImage).
+#   4. Linux:   das .msi wird signiert.
+#   5. Windows: Signaturen prüfen und das Programm aus dem .msi einmal starten.
+#
+# Ohne Certum-Secrets laufen dieselben Schritte, nur ohne Unterschrift. So prüft jeder
+# Push den Weg, den auch das Release nimmt.
+
+on:
+  workflow_call:
+    secrets:
+      CERTUM_ACCOUNT_EMAIL:
+        required: false
+      CERTUM_TOTP_SEED:
+        required: false
+      CERTUM_CERT_FINGERPRINT:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PROGRAMM: tastyigniter-reservierungen
+  PROGRAMMVERZEICHNIS: shared/build/compose/binaries/main/app
+
+jobs:
+  bauen:
+    name: Programm bauen
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      fassung: ${{ steps.fassung.outputs.fassung }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Ohne Tag 0.0.<Laufnummer> statt der Vorgabe 1.0.0: Windows Installer ersetzt
+      # nur Älteres, und wer einmal eine 1.0.0 von hier ausprobiert hätte, bekäme
+      # keine 0.x mehr darüber.
+      - name: Fassung festlegen
+        id: fassung
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "fassung=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "fassung=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # bash auch unter Windows: PowerShell startet ./gradlew nicht.
+      - name: Programmverzeichnis bauen
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.fassung.outputs.fassung }}
+        run: ./gradlew :shared:createDistributable
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-programm-unsigniert
+          path: ${{ env.PROGRAMMVERZEICHNIS }}/
+          if-no-files-found: error
+          # jpackage --app-image braucht app/.jpackage.xml, eine versteckte Datei.
+          include-hidden-files: true
+          retention-days: 1
+
+  starter-signieren:
+    name: Starter signieren
+    needs: bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      signiert: ${{ steps.signieren.outputs.signiert }}
+    env:
+      CERTUM_ACCOUNT_EMAIL: ${{ secrets.CERTUM_ACCOUNT_EMAIL }}
+      CERTUM_TOTP_SEED: ${{ secrets.CERTUM_TOTP_SEED }}
+      CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-programm-unsigniert
+          path: programm
+
+      - name: Certum-Secrets prüfen
+        id: certum
+        run: |
+          stand=$(packaging/windows/sign.sh check)
+          echo "stand=$stand" >> "$GITHUB_OUTPUT"
+          if [ "$stand" = missing ]; then
+            echo "::notice::Ohne Certum-Secrets – das Windows-Paket dieses Laufs bleibt unsigniert."
+          fi
+
+      # Die Werkzeuge entstehen aus fremdem Quelltext (cargo, make); der braucht die
+      # Zugangsdaten nicht zu sehen.
+      - name: Signierwerkzeuge bauen
+        if: steps.certum.outputs.stand == 'configured'
+        env:
+          CERTUM_ACCOUNT_EMAIL: ""
+          CERTUM_TOTP_SEED: ""
+          CERTUM_CERT_FINGERPRINT: ""
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cmake pkg-config libssl-dev libcurl4-openssl-dev zlib1g-dev
+          packaging/windows/sign.sh prepare exes "$RUNNER_TEMP/werkzeuge"
+
+      - name: Starter signieren
+        id: signieren
+        run: |
+          signiert=nein
+          if [ "${{ steps.certum.outputs.stand }}" = configured ]; then
+            packaging/windows/sign.sh exes "$RUNNER_TEMP/werkzeuge" "programm/$PROGRAMM/$PROGRAMM.exe"
+            signiert=ja
+          fi
+          echo "signiert=$signiert" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-programm
+          path: programm/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+
+  packen:
+    name: MSI packen
+    needs: [bauen, starter-signieren]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Ausserhalb von shared/build, damit kein Gradle-Task es überschreibt.
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-programm
+          path: programm
+
+      # WiX, das jpackage für das .msi braucht, holt das Compose-Plugin selbst.
+      - name: MSI bauen
+        shell: bash
+        env:
+          VERSION_NAME: ${{ needs.bauen.outputs.fassung }}
+        run: ./gradlew :shared:packageMsi "-PwindowsAppImage=$(cygpath -m "$PWD/programm/$PROGRAMM")"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-msi-unsigniert
+          path: shared/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: jpackage-Protokolle bei Fehler hochladen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jpackage-logs-msi
+          path: shared/build/compose/logs/
+          retention-days: 7
+
+  msi-signieren:
+    name: MSI signieren
+    needs: [starter-signieren, packen]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SIGNIERT: ${{ needs.starter-signieren.outputs.signiert }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-msi-unsigniert
+          path: dist
+
+      - name: Signierwerkzeuge bauen
+        if: env.SIGNIERT == 'ja'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cmake pkg-config libssl-dev libcurl4-openssl-dev zlib1g-dev
+          packaging/windows/sign.sh prepare msi "$RUNNER_TEMP/werkzeuge"
+
+      - name: MSI signieren
+        if: env.SIGNIERT == 'ja'
+        env:
+          CERTUM_ACCOUNT_EMAIL: ${{ secrets.CERTUM_ACCOUNT_EMAIL }}
+          CERTUM_TOTP_SEED: ${{ secrets.CERTUM_TOTP_SEED }}
+          CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
+        run: packaging/windows/sign.sh msi "$RUNNER_TEMP/werkzeuge" dist/*.msi
+
+      # Diesen Namen lädt der Release-Job in ci.yml.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-msi
+          path: dist/*.msi
+          if-no-files-found: error
+          retention-days: 14
+
+  pruefen:
+    name: MSI prüfen und starten
+    needs: [starter-signieren, msi-signieren]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      SIGNIERT: ${{ needs.starter-signieren.outputs.signiert }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-msi
+          path: msi
+
+      # /a packt nur aus und installiert nichts.
+      - name: MSI auspacken
+        shell: pwsh
+        run: |
+          $msi = @(Get-ChildItem msi -Filter *.msi)
+          if ($msi.Count -ne 1) { throw "Genau ein .msi erwartet, gefunden: $($msi.Count)" }
+          $ziel = Join-Path $env:RUNNER_TEMP 'msi-inhalt'
+          $p = Start-Process msiexec.exe -ArgumentList "/a `"$($msi[0].FullName)`" /qn TARGETDIR=`"$ziel`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Auspacken fehlgeschlagen ($($p.ExitCode))" }
+          $exe = @(Get-ChildItem $ziel -Recurse -Filter "$env:PROGRAMM.exe")
+          if ($exe.Count -ne 1) { throw "Genau ein Starter erwartet, gefunden: $($exe.Count)" }
+          "MSI=$($msi[0].FullName)" >> $env:GITHUB_ENV
+          "EXE=$($exe[0].FullName)" >> $env:GITHUB_ENV
+
+      # Ohne Zeitstempel verfiele die Unterschrift mit dem Zertifikat.
+      - name: Signaturen prüfen
+        shell: pwsh
+        run: |
+          foreach ($datei in $env:MSI, $env:EXE) {
+            $s = Get-AuthenticodeSignature -LiteralPath $datei
+            if ($env:SIGNIERT -eq 'ja') {
+              if ($s.Status -ne 'Valid') { throw "$datei`: Signatur $($s.Status)" }
+              if (-not $s.TimeStamperCertificate) { throw "$datei`: ohne Zeitstempel" }
+              Write-Host "$datei`: signiert von $($s.SignerCertificate.Subject)"
+            } elseif ($s.Status -ne 'NotSigned') {
+              throw "$datei`: unsigniert erwartet, gefunden: $($s.Status)"
+            }
+          }
+
+      # Ein fehlendes jlink-Modul fällt erst im gepackten Programm auf. Auf den
+      # Fenstertitel kommt es an: scheitert der Start, hält der jpackage-Starter mit
+      # seiner Fehlermeldung den Prozess trotzdem am Leben.
+      - name: Programm starten
+        shell: pwsh
+        run: |
+          Start-Process $env:EXE
+          $titel = @()
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 1
+            $titel = @(Get-Process $env:PROGRAMM -ErrorAction SilentlyContinue |
+              ForEach-Object MainWindowTitle | Where-Object { $_ })
+            if ($titel -contains 'Reservierungen') { break }
+          }
+          Stop-Process -Name $env:PROGRAMM -Force -ErrorAction SilentlyContinue
+          if ($titel -notcontains 'Reservierungen') { throw "Kein Programmfenster nach 60 s. Gefunden: '$titel'" }

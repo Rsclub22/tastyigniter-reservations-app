@@ -93,7 +93,11 @@ data class DetailState(
     val unauthorized: Boolean = false,
     /** Als Kunde angemeldet: nur ansehen und in den Kalender eintragen (siehe [ListState]). */
     val kundenansicht: Boolean = false,
-)
+    /** Plaetze des Hauses; daran wird ein Sperrvermerk erkannt. 0 = unbekannt. */
+    val hausgroesse: Int = 0,
+) {
+    val istVermerk: Boolean get() = reservation?.istVermerk(hausgroesse) == true
+}
 
 class ReservationDetailViewModel(
     private val repository: ReservationRepository,
@@ -109,6 +113,9 @@ class ReservationDetailViewModel(
         viewModelScope.launch {
             _state.update { it.copy(kundenansicht = !settingsStore.settings.first().isAdmin) }
             load()
+        }
+        viewModelScope.launch {
+            repository.hausgroesse.collect { h -> _state.update { it.copy(hausgroesse = h) } }
         }
     }
 
@@ -197,7 +204,7 @@ fun ReservationDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Reservierung #$reservationId") },
+                title = { Text((if (state.istVermerk) "Sperrvermerk" else "Reservierung") + " #$reservationId") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
@@ -250,7 +257,10 @@ fun ReservationDetailScreen(
                             r.time.display() + " Uhr" +
                                 (r.duration?.let { d -> " · $d Min. (bis ${r.time?.plusMinutes(d.toLong()).display()})" } ?: ""),
                         )
-                        InfoRow(Icons.Outlined.Group, if (r.guestNum == 1) "1 Gast" else "${r.guestNum} Gäste")
+                        // Die Gaestezahl eines Vermerks ist nur sein Kennzeichen, keine Gesellschaft.
+                        if (!state.istVermerk) {
+                            InfoRow(Icons.Outlined.Group, if (r.guestNum == 1) "1 Gast" else "${r.guestNum} Gäste")
+                        }
                         InfoRow(Icons.Outlined.TableRestaurant, r.tableNames ?: "Kein Tisch zugewiesen")
                         r.locationName?.let { InfoRow(Icons.Outlined.Place, it) }
                     }

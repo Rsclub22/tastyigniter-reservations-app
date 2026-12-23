@@ -62,7 +62,8 @@ data class ListState(
      * indem sie mehr Gaeste fuehrt als ueberhaupt ins Haus passen. Er ist keine
      * Gesellschaft - weder in der Gaestesumme noch als Zeile.
      */
-    fun istVermerk(r: Reservation): Boolean = hausgroesse > 0 && r.guestNum > hausgroesse
+    fun istVermerk(r: Reservation): Boolean = r.istVermerk(hausgroesse)
+    val anzahl: Int get() = reservations.count { !istVermerk(it) }
     val guestTotal: Int get() = reservations.filterNot(::istVermerk).sumOf { it.guestNum }
     val isSearching: Boolean get() = searchActive && search.isNotBlank()
 }
@@ -81,10 +82,15 @@ class ReservationListViewModel(
         viewModelScope.launch {
             val einstellungen = settingsStore.settings.first()
             _state.update { it.copy(locationId = einstellungen.defaultLocationId, kundenansicht = !einstellungen.isAdmin) }
+            // Nebenher und nicht zuletzt: sonst stuende ein Sperrvermerk erst einmal
+            // als Buchung da, bis die Hausgroesse eintrifft.
+            launch { ladeOffene() }
             loadLookups()
             load()
-            ladeOffene()
         }
+        repository.hausgroesse
+            .onEach { h -> _state.update { it.copy(hausgroesse = h) } }
+            .launchIn(viewModelScope)
         _state.map { it.search }
             .distinctUntilChanged()
             .drop(1)
@@ -112,7 +118,6 @@ class ReservationListViewModel(
             it.copy(
                 offene = offen.reservierungen,
                 offeneGesamt = offen.offenGesamt,
-                hausgroesse = offen.hausgroesse,
             )
         }
     }
@@ -156,6 +161,8 @@ class ReservationListViewModel(
     fun setDate(date: LocalDate) {
         _state.update { it.copy(date = date) }
         load()
+        // Beim Start gescheitert? Ohne Hausgroesse gilt jeder Vermerk als Buchung.
+        if (_state.value.hausgroesse == 0) viewModelScope.launch { ladeOffene() }
     }
 
     fun shiftDate(days: Long) = setDate(_state.value.date.plusDays(days))

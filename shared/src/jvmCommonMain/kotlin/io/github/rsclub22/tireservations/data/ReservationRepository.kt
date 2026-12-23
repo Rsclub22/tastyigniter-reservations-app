@@ -1,6 +1,8 @@
 package io.github.rsclub22.tireservations.data
 
 import io.github.rsclub22.tireservations.platform.deviceName
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,6 +27,15 @@ class ReservationRepository(
     private var locations: List<Location>? = null
     private var tables: List<DiningTable>? = null
     private var statuses: List<ReservationStatus>? = null
+
+    private val _hausgroesse = MutableStateFlow(0)
+
+    /**
+     * Plaetze des Hauses, zuletzt vom Server genannt; 0 = noch unbekannt. Liegt hier und
+     * nicht im Viewmodel der Liste, damit jede Antwort zaehlt, die sie nennt: scheitert
+     * der Abruf der Liste, traegt der naechste Blick des Wachdienstes sie nach.
+     */
+    val hausgroesse = _hausgroesse.asStateFlow()
 
     private suspend fun api(): Backend = mutex.withLock {
         val s = settingsStore.settings.first()
@@ -72,6 +83,7 @@ class ReservationRepository(
         locations = null
         tables = null
         statuses = null
+        _hausgroesse.value = 0
     }
 
     suspend fun reservations(query: ReservationQuery) = api().reservations(query)
@@ -102,7 +114,7 @@ class ReservationRepository(
     // Belegung eines Tages aendert sich genau dann, wenn jemand anruft.
 
     suspend fun internTag(datum: LocalDate, gaeste: Int, raumId: Long? = null) =
-        api().internTag(datum, gaeste, raumId)
+        api().internTag(datum, gaeste, raumId).also { _hausgroesse.value = it.hausgroesse }
 
     suspend fun internAnnehmen(entwurf: Annahmeentwurf) = api().internAnnehmen(entwurf)
 
@@ -111,7 +123,8 @@ class ReservationRepository(
 
     suspend fun internMonat(jahr: Int, monat: Int) = api().internMonat(jahr, monat)
 
-    suspend fun internOffen(seit: Long) = api().internOffen(seit)
+    suspend fun internOffen(seit: Long) =
+        api().internOffen(seit).also { _hausgroesse.value = it.hausgroesse }
 
     suspend fun internSperren(datum: LocalDate, grund: String = "") = api().internSperren(datum, grund)
 

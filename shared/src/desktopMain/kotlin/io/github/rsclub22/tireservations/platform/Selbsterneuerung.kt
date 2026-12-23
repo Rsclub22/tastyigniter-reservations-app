@@ -23,6 +23,17 @@ import kotlin.system.exitProcess
  */
 internal object Selbsterneuerung {
 
+    /**
+     * Endung des Release-Anhangs fuer dieses System. Unter Linux das .tar.gz mit dem
+     * ausgepackten Programm und nicht das .deb: nur das laesst sich ohne
+     * Paketverwaltung und ohne Root einspielen.
+     */
+    fun paketEndung(system: String = System.getProperty("os.name").orEmpty()): String =
+        if (istWindows(system)) ".msi" else ".tar.gz"
+
+    /** Nicht contains("win"): das traefe auch "Darwin". */
+    private fun istWindows(system: String) = system.startsWith("Windows", ignoreCase = true)
+
     /** Dateiendung der alten Fassung, die nach dem Tausch stehen bleibt. */
     private const val ALT = ".alt"
 
@@ -43,8 +54,15 @@ internal object Selbsterneuerung {
      * jpackage setzt `jpackage.app-path` auf den Starter. Fehlt die Angabe (Start
      * aus der Entwicklungsumgebung), wird ueber den Ablageort der eigenen Klassen
      * gesucht: die liegen als jar-Dateien im Verzeichnis lib/app.
+     *
+     * Unter Windows immer null: dort liegt der Starter ohne bin/ direkt in der
+     * Installation, zwei Ebenen darueber ist also schon AppData. Ein laufendes
+     * Verzeichnis laesst sich dort ohnehin nicht umbenennen - die neue Fassung
+     * kommt als .msi, und Windows Installer ersetzt die alte.
      */
-    fun wurzel(): File? {
+    fun wurzel(system: String = System.getProperty("os.name").orEmpty()): File? {
+        if (istWindows(system)) return null
+
         System.getProperty("jpackage.app-path")?.let { pfad ->
             // …/tastyigniter-reservierungen/bin/tastyigniter-reservierungen
             return File(pfad).parentFile?.parentFile

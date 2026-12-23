@@ -36,6 +36,12 @@ data class Reservation(
 ) {
     val customerName: String get() = "$firstName $lastName".trim()
 
+    /**
+     * Mehr Gaeste als Plaetze im Haus: ein Sperrvermerk, keine Gesellschaft - dieselbe
+     * Regel wie auf dem Server. Ohne bekannte [hausgroesse] (0) nicht zu entscheiden.
+     */
+    fun istVermerk(hausgroesse: Int): Boolean = hausgroesse > 0 && guestNum > hausgroesse
+
     fun toDraft() = ReservationDraft(
         locationId = locationId,
         date = date ?: LocalDate.now(),
