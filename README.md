@@ -78,9 +78,8 @@ installieren). Die Release-App meldet neue Versionen selbst
 (*Einstellungen → Nach Updates suchen*).
 
 **Windows:** Unter **Releases** liegt ein `.msi`. Es installiert für den angemeldeten Benutzer,
-ohne Administratorrechte, und legt Startmenü-Eintrag und Verknüpfung an. Das Paket ist nicht
-signiert; SmartScreen warnt deshalb beim ersten Öffnen (*Weitere Informationen → Trotzdem
-ausführen*). Neue Versionen meldet die App, das neue `.msi` ersetzt die vorhandene Fassung.
+ohne Administratorrechte, und legt Startmenü-Eintrag und Verknüpfung an. Neue Versionen
+meldet die App, das neue `.msi` ersetzt die vorhandene Fassung.
 
 **Linux:** Unter **Releases** liegt ein `.deb` für Debian/Ubuntu, bei jedem CI-Lauf
 auch als Artefakt `desktop-deb`. Auf Arch-Systemen (kein `dpkg`) stattdessen selbst
@@ -149,10 +148,17 @@ noch die Android-Anwendungshülle darum.
   Secret `PLAY_SERVICE_ACCOUNT_JSON` entfällt der Upload, siehe
   [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
-Der Desktop-Job läuft als Matrix (`ubuntu-latest` → `.deb`, `windows-latest` → `.msi`), weil
-`jpackage` ausschließlich für das System baut, auf dem es läuft; macOS ist auskommentiert
-vorgemerkt. Das `.msi` wird im selben Job ausgepackt und einmal gestartet. Ohne Tag trägt es
-die Version `0.0.<Laufnummer>`, damit jedes Release eine ausprobierte CI-Fassung ersetzen kann.
+`jpackage` baut ausschließlich für das System, auf dem es läuft. Das `.deb` entsteht deshalb
+auf `ubuntu-latest`, das `.msi` in `.github/workflows/windows-package.yml` auf `windows-latest`;
+macOS ist auskommentiert vorgemerkt. Die Pipeline packt das `.msi` am Ende aus und startet das
+Programm einmal. Ohne Tag trägt es die Version `0.0.<Laufnummer>`, damit jedes Release eine
+ausprobierte CI-Fassung ersetzen kann.
+
+Signiert wird das Windows-Paket mit dem Certum-SimplySign-Zertifikat, und zwar bei `v*`-Tags
+und bei einem von Hand gestarteten Lauf (*Actions → CI → Run workflow*, die Probe vor einem
+Release). Dafür braucht es drei Secrets, dieselben wie bei KST4Contest: `CERTUM_ACCOUNT_EMAIL`,
+`CERTUM_TOTP_SEED` und `CERTUM_CERT_FINGERPRINT`. Fehlen alle drei, bleibt das Paket unsigniert
+und SmartScreen warnt beim Öffnen; fehlen nur einzelne, bricht der Lauf ab.
 
 Dependabot hält Gradle-Abhängigkeiten und Actions aktuell.
 

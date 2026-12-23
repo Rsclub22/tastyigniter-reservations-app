@@ -6,6 +6,7 @@
 @file:Suppress("DEPRECATION")
 
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -184,4 +185,14 @@ compose.desktop {
             }
         }
     }
+}
+
+// Die CI signiert den Starter zwischen createDistributable und packageMsi
+// (.github/workflows/windows-package.yml). Von sich aus baut packageMsi unter Windows
+// aber ein frisches, unsigniertes Programmverzeichnis; mit -PwindowsAppImage=<Verzeichnis>
+// packt es stattdessen das signierte ein. Ohne die Angabe bleibt alles wie vorher.
+providers.gradleProperty("windowsAppImage").orNull?.let { verzeichnis ->
+    tasks.withType<AbstractJPackageTask>()
+        .matching { it.name == "packageMsi" }
+        .configureEach { appImage.set(file(verzeichnis)) }
 }
